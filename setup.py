@@ -24,6 +24,7 @@ setup(
     },
     entry_points={
         'console_scripts': [
+            'set_way_point = tp_turtle_regulation_omar_anli.set_way_point:main',
         ],
     },
 )
