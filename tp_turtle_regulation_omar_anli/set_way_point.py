@@ -3,6 +3,7 @@ from rclpy.node import Node
 from turtlesim.msg import Pose
 from geometry_msgs.msg import Twist
 import math
+from std_msgs.msg import Bool
 
 class SetWaypoint(Node):
     def __init__(self):
@@ -23,33 +24,57 @@ class SetWaypoint(Node):
             10
         )
 
+        self.publisher_is_moving = self.create_publisher(
+            Bool,
+            '/is_moving',
+            10
+        )
+
         # Initialisation des variables
         self.pose = None
         self.waypoint_x = 7.0
         self.waypoint_y = 7.0
-        self.Kp = 2.0  # Constante à tester
+        self.Kp = 2.0
+        self.Kp_linear = 5.0
+    
 
-    def pose_callback(self, msg):
-        # position actuel de la tortue
-        self.pose = msg
-
-        # angle désiré sur le waypoint
+    def compute_euclidean_distance(self):
         dx = self.waypoint_x - self.pose.x
         dy = self.waypoint_y - self.pose.y
-        theta_desired = math.atan2(dy, dx)  # θ_desired = atan2(yB - yA, xB - xA)
+        return math.sqrt(dx**2 + dy**2)
 
-        # Erreur angulaire
-        # e = arctan(tan(theta_desired - theta))
+    def pose_callback(self, msg):
+        self.pose = msg
+
+        # --- Angle désiré ---
+        dx = self.waypoint_x - self.pose.x
+        dy = self.waypoint_y - self.pose.y
+        theta_desired = math.atan2(dy, dx)
+
+        # --- Erreur angulaire ---
         e = math.atan(math.tan((theta_desired - self.pose.theta) / 2))
+        u = self.Kp * e
 
-        # Commande proportionnelle
-        u = self.Kp * e  # u = Kp * e
+        # --- Erreur linéaire et distance ---
+        e_l = self.compute_euclidean_distance()
+        distance_tolerance = 0.1
+        if e_l < distance_tolerance:
+            v = 0.0
+            is_moving = False
+        else:
+            v = self.Kp_linear * e_l
+            is_moving = True
 
-        # Message Twist et publier la commande
+        # --- Publier sur cmd_vel ---
         cmd = Twist()
-        cmd.linear.x = 1.0
+        cmd.linear.x = v
         cmd.angular.z = u
         self.publisher.publish(cmd)
+
+        # --- Publier sur is_moving ---
+        msg_moving = Bool()
+        msg_moving.data = is_moving
+        self.publisher_is_moving.publish(msg_moving)
 
 
 def main(args=None):
